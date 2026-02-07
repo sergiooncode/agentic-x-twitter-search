@@ -1,0 +1,17 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model ApiRequestLog {
+  id         String   @id @default(cuid())
+  method     String
+  url        String
+  endpoint   String
+  statusCode Int
+  createdAt  DateTime @default(now())
+}

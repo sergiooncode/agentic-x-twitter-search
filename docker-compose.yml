@@ -1,0 +1,126 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentic-x-twitter-search-postgres
+    environment:
+      POSTGRES_USER: twitter_search_user
+      POSTGRES_PASSWORD: twitter_search_password
+      POSTGRES_DB: twitter_search_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U twitter_search_user -d twitter_search_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: agentic-x-twitter-search-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: twitter-search-app
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://twitter_search_user:twitter_search_password@postgres:5432/twitter_search_db
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      # OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # KAFKA_BROKERS: kafka:9092
+      # PUBSUB_EMULATOR_HOST: pubsub:8085
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      # kafka:
+      #   condition: service_started
+      # pubsub:
+      #   condition: service_started
+    volumes:
+      - ./apps:/app/apps
+      - ./libs:/app/libs
+      - /app/node_modules
+
+  mcp:
+    image: node:20-alpine
+    container_name: x-twitter-mcp
+    working_dir: /app
+    environment:
+      NODE_ENV: development
+      X_API_BEARER_TOKEN: ${X_API_BEARER_TOKEN:-mock_token}
+      X_API_USE_REAL: ${X_API_USE_REAL:-false}
+      REDIS_URL: redis://redis:6379
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./:/app
+      - mcp_node_modules:/app/node_modules
+    command: |
+      sh -c "npm ci && npm run mcp"
+
+  # Zookeeper - required for Kafka
+  # zookeeper:
+  #   image: confluentinc/cp-zookeeper:7.5.0
+  #   container_name: quiz-zookeeper
+  #   environment:
+  #     ZOOKEEPER_CLIENT_PORT: 2181
+  #     ZOOKEEPER_TICK_TIME: 2000
+  #   ports:
+  #     - "2181:2181"
+
+  # Kafka broker
+  # kafka:
+  #   image: confluentinc/cp-kafka:7.5.0
+  #   container_name: quiz-kafka
+  #   depends_on:
+  #     - zookeeper
+  #   ports:
+  #     - "9092:9092"
+  #     - "9094:9094"
+  #   environment:
+  #     KAFKA_BROKER_ID: 1
+  #     KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  #     KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9094
+  #     KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+  #     KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  #     KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+  #     KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+  #     KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+  #     KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
+  # # Google Pub/Sub Emulator
+  # pubsub:
+  #   image: gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators
+  #   container_name: quiz-pubsub
+  #   command: gcloud beta emulators pubsub start --host-port=0.0.0.0:8085
+  #   ports:
+  #     - "8085:8085"
+  #   environment:
+  #     PUBSUB_PROJECT_ID: quiz-project
+
+volumes:
+  postgres_data:
+  redis_data:
+  mcp_node_modules:

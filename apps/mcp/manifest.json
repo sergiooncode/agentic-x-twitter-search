@@ -1,0 +1,12 @@
+{
+  "name": "x-twitter-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for X/Twitter API (mock by default)",
+  "bin": {
+    "x-twitter-mcp": "server.ts"
+  },
+  "env": {
+    "X_API_BEARER_TOKEN": { "required": false, "sensitive": true },
+    "X_API_USE_REAL": { "required": false, "description": "Set to true to hit real API" }
+  }
+}
